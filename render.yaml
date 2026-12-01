@@ -4,5 +4,5 @@ services:
     runtime: node
     plan: free
     buildCommand: npm ci --include=dev && npm run build
-    startCommand: npm start
+    startCommand: npm run serve
     healthCheckPath: /api/health

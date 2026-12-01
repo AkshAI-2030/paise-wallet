@@ -1,0 +1,447 @@
+{
+  "info": {
+    "name": "Paise Wallet API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000",
+      "type": "string"
+    },
+    {
+      "key": "aliceId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "bobId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "transferKey",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "transferId",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Health check",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/health"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('Service is healthy', () => pm.expect(body.status).to.eql('ok'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create Alice",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/accounts",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"name\": \"Alice\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.unset('aliceId');",
+              "pm.collectionVariables.unset('bobId');",
+              "pm.collectionVariables.unset('transferId');",
+              "pm.collectionVariables.set('transferKey', pm.variables.replaceIn('{{$guid}}'));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+              "const body = pm.response.json();",
+              "pm.test('New Alice wallet starts at zero', () => { pm.expect(body.name).to.eql('Alice'); pm.expect(body.id).to.be.a('number'); pm.expect(body.balance).to.eql(0); });",
+              "if (pm.response.code === 201) pm.collectionVariables.set('aliceId', String(body.id));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create Bob",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/accounts",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"name\": \"Bob\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+              "const body = pm.response.json();",
+              "pm.test('New Bob wallet starts at zero', () => { pm.expect(body.name).to.eql('Bob'); pm.expect(body.id).to.be.a('number'); pm.expect(body.balance).to.eql(0); });",
+              "if (pm.response.code === 201) pm.collectionVariables.set('bobId', String(body.id));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Deposit into Alice",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/accounts/{{aliceId}}/deposit",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"amount\": 100000}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('Alice now has 100000 paise', () => pm.expect(body.balance).to.eql(100000));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Transfer from Alice to Bob",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{transferKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/transfers",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"fromAccountId\": {{aliceId}}, \"toAccountId\": {{bobId}}, \"amount\": 25000}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('Transfer created with correct balances', () => { pm.expect(body.transferId).to.be.a('number'); pm.expect(body.amount).to.eql(25000); pm.expect(body.from.balance).to.eql(75000); pm.expect(body.to.balance).to.eql(25000); });",
+              "if (pm.response.code === 200) pm.collectionVariables.set('transferId', String(body.transferId));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read Alice balance",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/accounts/{{aliceId}}/balance"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('Alice balance', () => { pm.expect(body.name).to.eql('Alice'); pm.expect(body.balance).to.eql(75000); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read Bob balance",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/accounts/{{bobId}}/balance"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('Bob balance', () => { pm.expect(body.name).to.eql('Bob'); pm.expect(body.balance).to.eql(25000); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Refuse insufficient funds",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/transfers",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"fromAccountId\": {{aliceId}}, \"toAccountId\": {{bobId}}, \"amount\": 75001}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+              "const body = pm.response.json();",
+              "pm.test('Insufficient funds', () => pm.expect(body.error.code).to.eql('INSUFFICIENT_FUNDS'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject invalid amount",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/accounts/{{aliceId}}/deposit",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"amount\": \"100\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+              "const body = pm.response.json();",
+              "pm.test('Invalid request', () => pm.expect(body.error.code).to.eql('INVALID_REQUEST'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Replay duplicate transfer",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{transferKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/transfers",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"fromAccountId\": {{aliceId}}, \"toAccountId\": {{bobId}}, \"amount\": 25000}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('Original transfer is replayed', () => { pm.expect(String(body.transferId)).to.eql(pm.collectionVariables.get('transferId')); pm.expect(body.from.balance).to.eql(75000); pm.expect(body.to.balance).to.eql(25000); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Detect idempotency conflict",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{transferKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/transfers",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"fromAccountId\": {{aliceId}}, \"toAccountId\": {{bobId}}, \"amount\": 25001}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+              "const body = pm.response.json();",
+              "pm.test('Idempotency conflict', () => pm.expect(body.error.code).to.eql('IDEMPOTENCY_CONFLICT'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Verify final Alice balance",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/accounts/{{aliceId}}/balance"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('Balance unchanged', () => pm.expect(body.balance).to.eql(75000));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Verify final Bob balance",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/accounts/{{bobId}}/balance"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('Balance unchanged', () => pm.expect(body.balance).to.eql(25000));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

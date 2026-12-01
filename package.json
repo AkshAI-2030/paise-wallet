@@ -3,12 +3,26 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": "^22.11.0" },
-  "scripts": {
-    "build": "vite build web --outDir ../dist --emptyOutDir",
-    "start": "node --experimental-sqlite server/index.js",
-    "test": "node --experimental-sqlite --test"
+  "engines": {
+    "node": "^22.11.0"
   },
-  "dependencies": { "express": "^5.1.0", "react": "^19.1.0", "react-dom": "^19.1.0" },
-  "devDependencies": { "vite": "^6.4.0" }
+  "scripts": {
+    "build": "vite build",
+    "start": "npm run build && node server/index.js",
+    "test": "vitest run",
+    "serve": "node server/index.js",
+    "dev": "concurrently -k \"node --watch server/index.js\" \"vite --config vite.config.js\""
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.11.1",
+    "express": "^5.1.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.5",
+    "supertest": "^7.3.2",
+    "vite": "^6.4.0",
+    "vitest": "^3.2.7"
+  }
 }

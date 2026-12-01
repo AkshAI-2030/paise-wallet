@@ -26,3 +26,9 @@ code { display: block; margin: 8px 0; overflow-wrap: anywhere; }
 .copy-status { font-size: .8rem; margin-left: 8px; }
 @media (max-width: 850px) { .layout { grid-template-columns: 1fr; } }
 @media (max-width: 540px) { main { padding: 16px; } .forms { grid-template-columns: 1fr; } }
+fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+select { display: block; width: 100%; max-width: 100%; margin-top: 5px; border: 1px solid #9da6bf; border-radius: 8px; padding: 9px; font: inherit; }
+fieldset:disabled button { opacity: .65; cursor: default; }
+main > .feedback { min-height: 1.5rem; margin-bottom: 10px; }
+.feedback .error { color: #942436; }
+.accounts p { overflow-wrap: anywhere; }

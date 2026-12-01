@@ -1,39 +1,53 @@
 # Paise Wallet
 
-An Express API and React demo for creating wallet accounts, depositing demo funds, transferring between accounts, and looking up balances. Amounts are integer paise.
+A small wallet API and dashboard for creating named accounts, depositing demo funds, transferring between accounts, and reading balances. Built with React, Vite, Express, and SQLite via better-sqlite3.
 
-## Run locally
+## Run
 
-With Node.js 22.11 or later in the 22.x line, run `npm ci && npm run build && npm start` and open http://localhost:3000. Run `npm test` for the integration tests.
+Use Node.js 22.11 or later in the 22.x line and npm.
 
-The service uses `data/wallet.sqlite` by default. Set `WALLET_DB_PATH` to change the database location or use `:memory:` for a temporary database. Set `PORT` to change the listening port.
+```sh
+npm ci
+npm run dev    # dashboard http://localhost:5173, API http://localhost:3000
+npm test       # Vitest + Supertest
+npm start      # builds and serves both at http://localhost:3000
+```
+
+Run the two startup commands separately. The database defaults to `data/wallet-v2.sqlite` and initializes on startup. The filename keeps demo data from the earlier UUID schema intact. Set `WALLET_DB_PATH` to use another file or `:memory:` for temporary data. `PORT` changes the backend port. The development proxy targets port 3000.
 
 ## API
 
-Send JSON with `Content-Type: application/json` for deposits and transfers.
+Send JSON with `Content-Type: application/json`. Accounts have shape `{ id, name, balance }`. IDs and all paise values are integers.
 
-| Method and path | JSON input | Success |
+| Method and path | Example JSON request | Successful response |
 | --- | --- | --- |
-| `POST /api/accounts` | No body required | 201 with `{ id, balancePaise }`, initially zero |
-| `POST /api/accounts/:id/deposits` | `{ "amountPaise": 500 }` | 200 with the updated account |
-| `POST /api/transfers` | `{ "fromAccountId": "…", "toAccountId": "…", "amountPaise": 125 }` | 200 with `{ amountPaise, from, to }` |
-| `GET /api/accounts/:id/balance` | — | 200 with `{ id, balancePaise }` |
-| `GET /api/health` | — | 200 with `{ "status": "ok" }` |
+| `POST /api/accounts` | `{"name":"Alice"}` | 201 with the new account and zero balance |
+| `POST /api/accounts/:id/deposit` | `{"amount":100000}` | 200 with the updated account |
+| `POST /api/transfers` | `{"fromAccountId":1,"toAccountId":2,"amount":25000}` | 200 with `{ transferId, amount, from, to }` |
+| `GET /api/accounts/:id/balance` | — | 200 with the account |
+| `GET /api/accounts` | — | 200 with the array of accounts |
+| `GET /api/health` | — | 200 with `{"status":"ok"}` |
 
-Errors return `{ error: { code, message } }`. Invalid inputs return 400, missing accounts return 404, and insufficient funds, balance overflow, or idempotency conflicts return 409.
+Errors use `{"error":{"code":"…","message":"…"}}`. Invalid inputs return 400, missing accounts return 404, and insufficient funds, balance overflow, and idempotency conflicts return 409.
 
-Each write accepts an optional `Idempotency-Key` header. Use a new unique key for each intended operation and reuse it only when retrying that operation. A matching retry returns the original status and body, including an original business refusal. To try a refused operation again after changing the account balance, use a fresh key. Reusing a key with another operation or different inputs returns 409.
+## Manual verification
 
-## Implementation
+Import [the Postman collection](postman/WalletAPI.postman_collection.json) and run it in order against a running server. The collection defaults to `http://localhost:3000`. It creates fresh Alice and Bob accounts, captures their IDs, generates a fresh retry key each run, then verifies deposits, transfers, refusals, and final balances. In the dashboard, create two accounts, deposit 100 paise, send 40, and check the balances of 60 and 40 paise.
 
-Every write begins a SQLite `BEGIN IMMEDIATE` transaction. This acquires the write lock before balances are read, so competing requests cannot both spend the same funds. Both sides of a transfer and its optional retry record commit together. SQLite enforces nonnegative integer balances and the API caps amounts and balances at JavaScript’s maximum safe integer.
+## Database and correctness
 
-Tests cover successful and refused transfers, concurrent requests through two server instances sharing a database, repeated requests, restart persistence, invalid amounts, and overflow. The public demo uses test funds and anyone with an account ID can use that account.
+- `accounts` stores IDs, names, balances, and creation timestamps. SQLite constrains balances to integers between zero and JavaScript’s maximum safe integer.
+- `transfers` records successful transfers with an ID, two account foreign keys, amount, and timestamp.
+- `idempotency_keys` stores the key, operation scope, normalized request fingerprint, successful response status and body, and timestamp. A composite primary key enforces uniqueness within each scope.
 
-## Deploy
+Integer paise give exact addition and subtraction. The transfer starts an immediate SQLite transaction before reading balances. A conditional debit requires sufficient funds and must update exactly one row. The credit, transfer record, and optional retry record commit together. A credit failure rolls the debit back. SQLite foreign keys, a five-second busy timeout, and WAL for file-backed databases are configured at startup.
 
-The included Render Blueprint builds the React demo and serves it from the same Express process as the API. On Render’s free plan, the filesystem can reset on restarts or redeploys. To retain demo data on Render, attach a persistent disk on a paid instance and set `WALLET_DB_PATH` to a file on that disk. [Render free plan documentation](https://render.com/docs/free)
+Send a unique `Idempotency-Key` with a deposit or transfer and reuse it with the same payload when retrying. Deposits scope keys to the target account. Transfers share a transfer scope. A matching retry returns the original status and body, even if balances have since changed. A changed payload within the same scope returns 409. Failed requests leave keys available for another attempt.
 
-## With more time
+The concurrency test starts ten HTTP requests in one Node.js process. From 10,000 paise, exactly three transfers of 3,000 succeed, seven are refused, and the final balances are 1,000 and 9,000 paise. This test covers concurrent HTTP requests within one process. Multi-process contention is outside the test coverage.
 
-Add an append-only transaction ledger so each balance can be reconciled against its deposits and transfers.
+## Limits and next step
+
+The dashboard is for demo funds, with an API that allows anyone to list and modify accounts. Account listing and retry records grow with usage. A real wallet should use an immutable double-entry ledger and reconcile recorded movements against balances.
+
+The included Render Blueprint builds the frontend and serves it with Express. A free instance can lose its database on restart or redeploy. A persistent instance can store the SQLite file on an attached disk by setting `WALLET_DB_PATH` to a path on that disk.
